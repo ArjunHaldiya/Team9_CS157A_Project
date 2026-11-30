@@ -607,7 +607,9 @@ ul { margin: 0; padding: 0; list-style: none; }
 .admin-tag { font-size: 11px; font-weight: 700; background: #febd69; color: #131921; border-radius: 4px; padding: 2px 6px; vertical-align: middle; }
 .adm-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .adm-add label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #555; }
-.adm-add select, .adm-add input[type=text] { padding: 8px; border: 1px solid #a6a6a6; border-radius: 6px; font-size: 14px; min-width: 150px; }
+.adm-add select, .adm-add input:not([type=hidden]), .adm-add textarea { padding: 8px; border: 1px solid #a6a6a6; border-radius: 6px; font-size: 14px; min-width: 150px; }
+.adm-add textarea { min-width: 240px; resize: vertical; }
+.adm-add .category-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; width: 100%; }
 .adm-add .btn { border: none; cursor: pointer; font: inherit; font-weight: 700; padding: 9px 18px; }
 .adm-filter { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
 .adm-filter input { padding: 8px; border: 1px solid #a6a6a6; border-radius: 6px; width: 260px; font-size: 14px; }

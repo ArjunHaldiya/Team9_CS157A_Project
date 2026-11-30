@@ -82,6 +82,10 @@
                     <span class="topbar-link-bottom">Watchlist</span>
                 </a>
                 <% if (currentUser != null && currentUser.isAdmin()) { %>
+                <a href="<%= request.getContextPath() %>/admin/catalog" class="topbar-link">
+                    <span class="topbar-link-top">Admin</span>
+                    <span class="topbar-link-bottom">Catalog</span>
+                </a>
                 <a href="<%= request.getContextPath() %>/admin/prices" class="topbar-link">
                     <span class="topbar-link-top">Admin</span>
                     <span class="topbar-link-bottom">Prices</span>

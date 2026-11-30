@@ -16,9 +16,8 @@ import com.pricescout.model.Product;
 //DAO - Data Access Object
 public class ProductDAO {
 
-    // Category is derived from the ISA subclass tables (electronics / household / books).
-    // Products with no subclass row fall under "Other". Wrapped in a derived table so
-    // search filters and ORDER BY can use the column aliases.
+    // Category is inferred from the product's ISA subtype row; products without one are Other.
+    // Wrapped in a derived table so search filters and ORDER BY can use the column aliases.
     private static final String BASE_SELECT =
         "SELECT * FROM (" +
         "  SELECT p.product_id, p.name AS product_name, p.image_url, " +
@@ -80,18 +79,13 @@ public class ProductDAO {
         return new ArrayList<>(byId.values());
     }
 
-    /** Distinct category names, for the browse-by-category nav. */
+    /** Fixed categories represented by the existing ISA subtype tables. */
     public List<String> getCategories() throws SQLException {
         List<String> categories = new ArrayList<>();
-        String sql = "SELECT name FROM (SELECT 'Books' AS name UNION ALL SELECT 'Electronics' " +
-                     "UNION ALL SELECT 'Household' UNION ALL SELECT 'Other') c ORDER BY name";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql);
-             ResultSet rs = stmt.executeQuery()) {
-            while (rs.next()) {
-                categories.add(rs.getString("name"));
-            }
-        }
+        categories.add("Books");
+        categories.add("Electronics");
+        categories.add("Household");
+        categories.add("Other");
         return categories;
     }
 }
