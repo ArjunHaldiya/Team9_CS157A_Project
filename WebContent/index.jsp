@@ -90,6 +90,10 @@
                     <span class="topbar-link-top">Admin</span>
                     <span class="topbar-link-bottom">Prices</span>
                 </a>
+                <a href="<%= request.getContextPath() %>/admin/users" class="topbar-link">
+                    <span class="topbar-link-top">Admin</span>
+                    <span class="topbar-link-bottom">Users</span>
+                </a>
                 <% } %>
                 <a href="<%= request.getContextPath() %>/cart" class="cart-link">
                     <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2">
