@@ -182,8 +182,12 @@
 
             <div class="results-toolbar">
                 <span class="results-count">
-                    <%= products == null ? 0 : products.size() %> result<%= (products != null && products.size() == 1) ? "" : "s" %>
-                    <% if (!keyword.isEmpty()) { %> for "<%= keyword %>"<% } %>
+                    <% if (products == null && dbError == null) { %>
+                        Select a category to start browsing.
+                    <% } else if (products != null) { %>
+                        <%= products.size() %> result<%= products.size() == 1 ? "" : "s" %>
+                        <% if (!keyword.isEmpty()) { %> for "<%= keyword %>"<% } %>
+                    <% } %>
                 </span>
                 <label class="sort-label">
                     Sort by:
