@@ -18,6 +18,7 @@ CREATE TABLE users (
     email         VARCHAR(150) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     role          ENUM('CUSTOMER', 'ADMIN') NOT NULL DEFAULT 'CUSTOMER',
+    account_status ENUM('CLEAN', 'SUSPENDED') NOT NULL DEFAULT 'CLEAN',
     created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -117,19 +118,19 @@ CREATE TABLE price_alert (
 -- ============================= Seed data =============================
 
 -- 12 rows
-INSERT INTO users (name, email, password_hash, role) VALUES
-    ('Arjun Haldiya', 'arjun.haldiya@sjsu.edu', '$2b$12$48eb46c86dd877a095650322868c261b6ceb47812ddd275f9f5ff', 'CUSTOMER'),
-    ('Priya Natarajan', 'priya.n@sjsu.edu', '$2b$12$bf666f6caae91011ec1e584b4fa2c5a94f4ba7168523566fd4613', 'CUSTOMER'),
-    ('Miguel Torres', 'miguel.torres@sjsu.edu', '$2b$12$06f256559440ea3d8fa809ac51ffac96fc2139f273a482c54849a', 'CUSTOMER'),
-    ('Sarah Kim', 'sarah.kim@sjsu.edu', '$2b$12$2cbcc84cb364a162d33bdf11810f83fb0dfe9e972946d3c6b9dea', 'CUSTOMER'),
-    ('Daniel Nguyen', 'daniel.nguyen@sjsu.edu', '$2b$12$e0c57bb58a6805f37e27bf86a9faab7de8d577a854fda1659741b', 'CUSTOMER'),
-    ('Fatima Rahman', 'fatima.rahman@sjsu.edu', '$2b$12$adc75f62695145356e847808155a65f18ecf2c007d83f5b0beb0f', 'CUSTOMER'),
-    ('Ethan Brooks', 'ethan.brooks@sjsu.edu', '$2b$12$c61640278418e215890bec1d626c9025682b1696395c43592a974', 'CUSTOMER'),
-    ('Grace Lee', 'grace.lee@sjsu.edu', '$2b$12$9996c15a6e9cb381489f93da7cbac848807690dbfb79ad6172f55', 'CUSTOMER'),
-    ('Omar Haddad', 'omar.haddad@sjsu.edu', '$2b$12$4bf2b5f69f2ae668e9adef49e2c1e0c829928403090c62c0137e1', 'CUSTOMER'),
-    ('Isabella Ruiz', 'isabella.ruiz@sjsu.edu', '$2b$12$3423d88742d994410337834b10c97b573383ea2bc1e46062807d3', 'CUSTOMER'),
-    ('Jordan Avery', 'jordan.avery@pricescout.io', '$2b$12$6ff2935c4ce90cfe320dbef38978d877e5216ec6d66b5cc0fbcef', 'ADMIN'),
-    ('Taylor Whitfield', 'taylor.whitfield@pricescout.io', '$2b$12$75e847658806a3aca169bc3b0335d7419c67b5f6c0de6ff46a6e9', 'ADMIN');
+INSERT INTO users (name, email, password_hash, role, account_status) VALUES
+    ('Arjun Haldiya', 'arjun.haldiya@sjsu.edu', '$2b$12$48eb46c86dd877a095650322868c261b6ceb47812ddd275f9f5ff', 'CUSTOMER', 'CLEAN'),
+    ('Priya Natarajan', 'priya.n@sjsu.edu', '$2b$12$bf666f6caae91011ec1e584b4fa2c5a94f4ba7168523566fd4613', 'CUSTOMER', 'CLEAN'),
+    ('Miguel Torres', 'miguel.torres@sjsu.edu', '$2b$12$06f256559440ea3d8fa809ac51ffac96fc2139f273a482c54849a', 'CUSTOMER', 'CLEAN'),
+    ('Sarah Kim', 'sarah.kim@sjsu.edu', '$2b$12$2cbcc84cb364a162d33bdf11810f83fb0dfe9e972946d3c6b9dea', 'CUSTOMER', 'CLEAN'),
+    ('Daniel Nguyen', 'daniel.nguyen@sjsu.edu', '$2b$12$e0c57bb58a6805f37e27bf86a9faab7de8d577a854fda1659741b', 'CUSTOMER', 'CLEAN'),
+    ('Fatima Rahman', 'fatima.rahman@sjsu.edu', '$2b$12$adc75f62695145356e847f49b4fa2c5a94f4ba7168523566fd4613', 'CUSTOMER', 'CLEAN'),
+    ('Ethan Brooks', 'ethan.brooks@sjsu.edu', '$2b$12$c61640278418e215890bec1d626c9025682b1696395c43592a974', 'CUSTOMER', 'CLEAN'),
+    ('Grace Lee', 'grace.lee@sjsu.edu', '$2b$12$9996c15a6e9cb381489f93da7cbac848807690dbfb79ad6172f55', 'CUSTOMER', 'CLEAN'),
+    ('Omar Haddad', 'omar.haddad@sjsu.edu', '$2b$12$4bf2b5f69f2ae668e9adef49e2c1e0c829928403090c62c0137e1', 'CUSTOMER', 'CLEAN'),
+    ('Isabella Ruiz', 'isabella.ruiz@sjsu.edu', '$2b$12$3423d88742d994410337834b10c97b573383ea2bc1e46062807d3', 'CUSTOMER', 'CLEAN'),
+    ('Jordan Avery', 'jordan.avery@pricescout.io', '$2b$12$6ff2935c4ce90cfe320dbef38978d877e5216ec6d66b5cc0fbcef', 'ADMIN', 'CLEAN'),
+    ('Taylor Whitfield', 'taylor.whitfield@pricescout.io', '$2b$12$75e847658806a3aca169bc3b0335d7419c67b5f6c0de6ff46a6e9', 'ADMIN', 'CLEAN');
 
 -- 36 rows
 INSERT INTO products (name, description) VALUES

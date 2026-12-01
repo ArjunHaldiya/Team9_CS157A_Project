@@ -14,7 +14,7 @@ public class UserDAO {
 
     /** Returns the user if the email/password pair is valid, otherwise null. */
     public User authenticate(String email, String password) throws SQLException {
-        String sql = "SELECT user_id, name, email, password_hash, role FROM users WHERE email = ?";
+        String sql = "SELECT user_id, name, email, password_hash, role, account_status FROM users WHERE email = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setString(1, email);
@@ -23,11 +23,26 @@ public class UserDAO {
                     PasswordUtil.hash(password); // same work either way, so timing doesn't reveal which emails exist
                     return null;
                 }
+                if (!"CLEAN".equals(rs.getString("account_status"))) {
+                    PasswordUtil.hash(password);
+                    return null;
+                }
                 if (!PasswordUtil.verify(password, rs.getString("password_hash"))) {
                     return null;
                 }
                 return new User(rs.getInt("user_id"), rs.getString("name"),
                                 rs.getString("email"), rs.getString("role"));
+            }
+        }
+    }
+
+    public boolean isAccountClean(int userId) throws SQLException {
+        String sql = "SELECT account_status FROM users WHERE user_id = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1, userId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next() && "CLEAN".equals(rs.getString("account_status"));
             }
         }
     }
@@ -50,7 +65,8 @@ public class UserDAO {
             conn.setAutoCommit(false);
             try {
                 int userId;
-                String insertUser = "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'CUSTOMER')";
+                String insertUser = "INSERT INTO users (name, email, password_hash, role, account_status) " +
+                                    "VALUES (?, ?, ?, 'CUSTOMER', 'CLEAN')";
                 try (PreparedStatement stmt = conn.prepareStatement(insertUser, Statement.RETURN_GENERATED_KEYS)) {
                     stmt.setString(1, name);
                     stmt.setString(2, email);

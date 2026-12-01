@@ -24,6 +24,7 @@
 <header class="mini-topbar">
     <a class="mini-logo" href="<%= ctx %>/">Price<span>Scout</span> <small class="admin-tag">Admin</small></a>
     <nav>
+        <a href="<%= ctx %>/admin/users">Manage users</a>
         <a href="<%= ctx %>/admin/prices">Manage prices</a>
         <a href="<%= ctx %>/">View store</a>
         <span class="mini-user">Hello, <%= HtmlUtil.esc(user.getName()) %></span>
