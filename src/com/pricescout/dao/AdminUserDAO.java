@@ -45,7 +45,7 @@ public class AdminUserDAO {
             conn.setAutoCommit(false);
             try {
                 try (PreparedStatement lock = conn.prepareStatement(
-                        "SELECT user_id FROM users WHERE user_id = ? FOR UPDATE")) {
+                    "SELECT user_id FROM users WHERE user_id = ? AND role = 'CUSTOMER' FOR UPDATE")) {
                     lock.setInt(1, userId);
                     try (ResultSet rs = lock.executeQuery()) {
                         if (!rs.next()) {

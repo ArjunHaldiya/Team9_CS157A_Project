@@ -67,7 +67,7 @@ public class AdminUsersServlet extends HttpServlet {
             } else if ("/admin/users/delete".equals(path)) {
                 if (dao.deleteUser(userId)) message = "Account and dependent cart and alert data deleted.";
                 else {
-                    message = "That account no longer exists.";
+                    message = "That account is missing or admin accounts cannot be deleted.";
                     error = true;
                 }
             } else {

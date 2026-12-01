@@ -59,17 +59,21 @@
                             <button type="submit" class="cart-btn">Restore</button>
                         </form>
                         <% } else if ("ADMIN".equals(account.getRole())) { %>
-                        <span>Admin accounts cannot be suspended</span>
+                        <span>Admin accounts cannot be suspended </span>
                         <% } else { %>
                         <form method="post" action="<%= ctx %>/admin/users/suspend" class="user-action-form" onsubmit="return confirm('Suspend this account? It will be blocked on its next request.');">
                             <input type="hidden" name="userId" value="<%= account.getUserId() %>">
                             <button type="submit" class="cart-btn">Suspend</button>
                         </form>
                         <% } %>
+                        <% if (!"ADMIN".equals(account.getRole())) { %>
                         <form method="post" action="<%= ctx %>/admin/users/delete" class="user-action-form" onsubmit="return confirm('Permanently delete this account? Its cart and price alerts will also be deleted.');">
                             <input type="hidden" name="userId" value="<%= account.getUserId() %>">
                             <button type="submit" class="cart-link-btn">Delete</button>
                         </form>
+                        <% } else { %>
+                        <span>or deleted.</span>
+                        <% } %>
                     </td>
                 </tr>
             <% } %>
