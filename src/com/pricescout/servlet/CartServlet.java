@@ -36,12 +36,10 @@ public class CartServlet extends HttpServlet {
         session.removeAttribute("cartFlash");
         try {
             List<CartItem> items = cartDAO.getItems(user.getId());
-            BigDecimal subtotal = BigDecimal.ZERO;
-            int count = 0;
-            for (CartItem item : items) {
-                subtotal = subtotal.add(item.getLineTotal());
-                count += item.getQuantity();
-            }
+            // cart_size and total_cost are stored on the cart row and kept current by triggers.
+            CartDAO.CartTotals totals = cartDAO.getTotals(user.getId());
+            BigDecimal subtotal = totals.totalCost;
+            int count = totals.cartSize;
             req.setAttribute("items", items);
             req.setAttribute("subtotal", subtotal);
             req.setAttribute("itemCount", count);
