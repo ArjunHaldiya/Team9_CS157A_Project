@@ -25,6 +25,14 @@ public class DBConnection {
     }
 
     public static Connection getConnection() throws SQLException {
-        return DriverManager.getConnection(DB_URL, DB_USER, DB_PASSWORD);
+        return DriverManager.getConnection(env("PRICESCOUT_DB_URL", DB_URL),
+                                           env("PRICESCOUT_DB_USER", DB_USER),
+                                           env("PRICESCOUT_DB_PASSWORD", DB_PASSWORD));
+    }
+
+    /** Environment variable overrides the default, so each teammate can use their own MySQL login. */
+    private static String env(String name, String fallback) {
+        String value = System.getenv(name);
+        return value == null || value.isEmpty() ? fallback : value;
     }
 }

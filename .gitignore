@@ -1,0 +1,13 @@
+# Compiled output (Eclipse builds these; never commit them)
+build/
+bin/
+*.class
+
+# Eclipse workspace metadata
+.metadata/
+RemoteSystemsTempFiles/
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+*.log
