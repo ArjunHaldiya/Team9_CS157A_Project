@@ -55,11 +55,16 @@ public class AdminUserDAO {
                     }
                 }
                 deleteWhere(conn, "DELETE FROM price_alert WHERE user_id = ?", userId);
-                try (PreparedStatement stmt = conn.prepareStatement(
-                        "DELETE ci FROM cart_item ci JOIN cart c ON c.cart_id = ci.cart_id WHERE c.user_id = ?")) {
-                    stmt.setInt(1, userId);
-                    stmt.executeUpdate();
+                // Resolve the cart first, then delete its items by cart_id (a JOIN on cart here would
+                // conflict with the cart_item triggers that maintain cart.cart_size/total_cost).
+                Integer cartId = null;
+                try (PreparedStatement findCart = conn.prepareStatement("SELECT cart_id FROM cart WHERE user_id = ?")) {
+                    findCart.setInt(1, userId);
+                    try (ResultSet cartRs = findCart.executeQuery()) {
+                        if (cartRs.next()) cartId = cartRs.getInt(1);
+                    }
                 }
+                if (cartId != null) deleteWhere(conn, "DELETE FROM cart_item WHERE cart_id = ?", cartId);
                 deleteWhere(conn, "DELETE FROM cart WHERE user_id = ?", userId);
                 deleteWhere(conn, "DELETE FROM users WHERE user_id = ?", userId);
                 conn.commit();

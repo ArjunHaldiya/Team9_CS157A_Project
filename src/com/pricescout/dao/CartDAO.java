@@ -1,5 +1,7 @@
 package com.pricescout.dao;
 
+import java.math.BigDecimal;
+
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -81,32 +83,48 @@ public class CartDAO {
     }
 
     public boolean updateQuantity(int userId, int itemId, int quantity) throws SQLException {
-        String sql = "UPDATE cart_item ci JOIN cart c ON c.cart_id = ci.cart_id " +
-                     "SET ci.quantity = ? WHERE ci.cart_item_id = ? AND c.user_id = ?";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, quantity);
-            stmt.setInt(2, itemId);
-            stmt.setInt(3, userId);
-            return stmt.executeUpdate() > 0;
+        // Look up the user's cart first, then update by cart_id. (Joining cart inside the UPDATE
+        // would make MySQL reject it: the cart_item triggers update cart.cart_size/total_cost.)
+        try (Connection conn = DBConnection.getConnection()) {
+            Integer cartId = findCartId(conn, userId);
+            if (cartId == null) return false;
+            try (PreparedStatement stmt = conn.prepareStatement(
+                    "UPDATE cart_item SET quantity = ? WHERE cart_item_id = ? AND cart_id = ?")) {
+                stmt.setInt(1, quantity);
+                stmt.setInt(2, itemId);
+                stmt.setInt(3, cartId);
+                return stmt.executeUpdate() > 0;
+            }
         }
     }
 
     public boolean removeItem(int userId, int itemId) throws SQLException {
-        String sql = "DELETE ci FROM cart_item ci JOIN cart c ON c.cart_id = ci.cart_id " +
-                     "WHERE ci.cart_item_id = ? AND c.user_id = ?";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, itemId);
-            stmt.setInt(2, userId);
-            return stmt.executeUpdate() > 0;
+        // Same reason as updateQuantity: resolve the cart first, then delete by cart_id.
+        try (Connection conn = DBConnection.getConnection()) {
+            Integer cartId = findCartId(conn, userId);
+            if (cartId == null) return false;
+            try (PreparedStatement stmt = conn.prepareStatement(
+                    "DELETE FROM cart_item WHERE cart_item_id = ? AND cart_id = ?")) {
+                stmt.setInt(1, itemId);
+                stmt.setInt(2, cartId);
+                return stmt.executeUpdate() > 0;
+            }
         }
     }
 
-    /** Total quantity across all items, for the header cart badge. */
+    /** The user's cart id, or null if they have no cart. */
+    private Integer findCartId(Connection conn, int userId) throws SQLException {
+        try (PreparedStatement stmt = conn.prepareStatement("SELECT cart_id FROM cart WHERE user_id = ?")) {
+            stmt.setInt(1, userId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : null;
+            }
+        }
+    }
+
+    /** Total quantity across all items (cart.cart_size, kept current by triggers), for the header cart badge. */
     public int countItems(int userId) throws SQLException {
-        String sql = "SELECT COALESCE(SUM(ci.quantity), 0) FROM cart c " +
-                     "JOIN cart_item ci ON ci.cart_id = c.cart_id WHERE c.user_id = ?";
+        String sql = "SELECT COALESCE((SELECT cart_size FROM cart WHERE user_id = ?), 0)";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, userId);
@@ -154,5 +172,24 @@ public class CartDAO {
             }
         }
         return items;
+    }
+
+    /** Stored cart totals from the cart row (maintained by triggers in database/schema.sql). */
+    public static class CartTotals {
+        public final int cartSize;
+        public final BigDecimal totalCost;
+        public CartTotals(int cartSize, BigDecimal totalCost) { this.cartSize = cartSize; this.totalCost = totalCost; }
+    }
+
+    public CartTotals getTotals(int userId) throws SQLException {
+        String sql = "SELECT cart_size, total_cost FROM cart WHERE user_id = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1, userId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next() ? new CartTotals(rs.getInt("cart_size"), rs.getBigDecimal("total_cost"))
+                                 : new CartTotals(0, BigDecimal.ZERO.setScale(2));
+            }
+        }
     }
 }
