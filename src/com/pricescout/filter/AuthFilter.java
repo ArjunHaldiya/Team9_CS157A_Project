@@ -23,7 +23,7 @@ import com.pricescout.model.User;
  *  - cart, watchlist and price history need a signed-in user
  *  - /admin needs an ADMIN
  */
-@WebFilter(urlPatterns = {"", "/search", "/product", "/cart", "/cart/*", "/watchlist", "/watchlist/*",
+@WebFilter(urlPatterns = {"/account", "/account/*", "", "/search", "/product", "/cart", "/cart/*", "/watchlist", "/watchlist/*",
                           "/history", "/history/*", "/admin", "/admin/*"})
 public class AuthFilter implements Filter {
     private final UserDAO userDAO = new UserDAO();
@@ -54,7 +54,7 @@ public class AuthFilter implements Filter {
         if (user == null) {
             String path = req.getServletPath();
             boolean requiresLogin = path.startsWith("/admin") || path.startsWith("/cart")
-                || path.startsWith("/watchlist") || path.startsWith("/history");
+                || path.startsWith("/watchlist") || path.startsWith("/history") || path.startsWith("/account");
             if (!requiresLogin) {
                 chain.doFilter(request, response);
                 return;

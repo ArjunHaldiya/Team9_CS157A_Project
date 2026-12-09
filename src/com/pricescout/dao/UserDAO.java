@@ -89,4 +89,53 @@ public class UserDAO {
             }
         }
     }
+
+    // ===== Account Management (a user editing their own row) =====
+
+    /** Stored password hash for a user, or null if the user doesn't exist. */
+    public String getPasswordHash(int userId) throws SQLException {
+        String sql = "SELECT password_hash FROM users WHERE user_id = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1, userId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next() ? rs.getString(1) : null;
+            }
+        }
+    }
+
+    /** True if some other account already uses this email. */
+    public boolean emailTakenByOther(String email, int userId) throws SQLException {
+        String sql = "SELECT 1 FROM users WHERE email = ? AND user_id <> ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, email);
+            stmt.setInt(2, userId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    public boolean updateProfile(int userId, String name, String email) throws SQLException {
+        String sql = "UPDATE users SET name = ?, email = ? WHERE user_id = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, name);
+            stmt.setString(2, email);
+            stmt.setInt(3, userId);
+            return stmt.executeUpdate() > 0;
+        }
+    }
+
+    /** Hashes and stores a new password (salted, never plain text). */
+    public boolean updatePassword(int userId, String newPassword) throws SQLException {
+        String sql = "UPDATE users SET password_hash = ? WHERE user_id = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, PasswordUtil.hash(newPassword));
+            stmt.setInt(2, userId);
+            return stmt.executeUpdate() > 0;
+        }
+    }
 }

@@ -37,7 +37,7 @@
     <nav>
         <a href="<%= ctx %>/">Continue shopping</a>
         <a href="<%= ctx %>/cart">Cart</a>
-        <span class="mini-user">Hello, <%= HtmlUtil.esc(user.getName()) %></span>
+        <a class="mini-user" href="<%= ctx %>/account">Hello, <%= HtmlUtil.esc(user.getName()) %></a>
         <a href="<%= ctx %>/logout">Sign out</a>
     </nav>
 </header>

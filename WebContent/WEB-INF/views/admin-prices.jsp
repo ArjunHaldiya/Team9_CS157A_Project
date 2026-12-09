@@ -32,7 +32,7 @@
         <a href="<%= ctx %>/admin/users">Manage users</a>
         <a href="<%= ctx %>/admin/catalog">Manage catalog</a>
         <a href="<%= ctx %>/">View store</a>
-        <span class="mini-user">Hello, <%= HtmlUtil.esc(user.getName()) %></span>
+        <a class="mini-user" href="<%= ctx %>/account">Hello, <%= HtmlUtil.esc(user.getName()) %></a>
         <a href="<%= ctx %>/logout">Sign out</a>
     </nav>
 </header>
