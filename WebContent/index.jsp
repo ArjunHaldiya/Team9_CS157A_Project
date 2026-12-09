@@ -72,8 +72,12 @@
                     <span class="topbar-link-bottom">Account</span>
                 </a>
                 <% } else { %>
-                <a href="<%= request.getContextPath() %>/logout" class="topbar-link" title="Sign out">
+                <a href="<%= request.getContextPath() %>/account" class="topbar-link">
                     <span class="topbar-link-top">Hello, <%= HtmlUtil.esc(currentUser.getName()) %></span>
+                    <span class="topbar-link-bottom">Your Account</span>
+                </a>
+                <a href="<%= request.getContextPath() %>/logout" class="topbar-link" title="Sign out">
+                    <span class="topbar-link-top">&nbsp;</span>
                     <span class="topbar-link-bottom">Sign Out</span>
                 </a>
                 <% } %>
