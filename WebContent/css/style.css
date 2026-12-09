@@ -633,3 +633,40 @@ ul { margin: 0; padding: 0; list-style: none; }
 .account-btn { width: auto; padding: 10px 22px; }
 a.mini-user { color: #ccc; text-decoration: none; }
 a.mini-user:hover { color: #fff; text-decoration: underline; }
+
+/* ===== Product page: price history chart ===== */
+.pd-chart-wrap { margin: 4px 0 14px; }
+.pd-chart { width: 100%; height: auto; display: block; }
+.pd-chart-grid { stroke: #e3e6e6; stroke-width: 1; }
+.pd-chart-label { font-size: 12px; fill: #666; font-family: inherit; }
+.pd-chart-line { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.pd-chart-dot { stroke: #fff; stroke-width: 1.5; }
+.pd-chart-legend { display: flex; flex-wrap: wrap; gap: 14px; list-style: none; margin: 6px 0 0; padding: 0; font-size: 13px; color: #333; }
+.pd-chart-legend li { display: flex; align-items: center; gap: 6px; }
+.pd-chart-swatch { width: 14px; height: 4px; border-radius: 2px; display: inline-block; }
+
+/* ===== Admin dashboard ===== */
+.dash-wrap { max-width: 1100px; }
+.dash-wrap h1 { margin-bottom: 4px; }
+.dash-sub { margin: 0 0 18px; color: #555; font-size: 14px; }
+.dash-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.dash-kpi { background: #fff; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; border-left: 4px solid #febd69; }
+.dash-kpi.warn { border-left-color: #b12704; }
+.dash-kpi-value { font-size: 26px; font-weight: 800; color: #131921; }
+.dash-kpi-label { font-size: 13px; color: #555; }
+.dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 18px; }
+.dash-card { background: #fff; border-radius: 10px; padding: 18px 20px; }
+.dash-card h2 { font-size: 18px; margin: 0 0 4px; }
+.dash-note { font-size: 13px; color: #666; margin: 0 0 12px; }
+.dash-empty { font-size: 14px; color: #666; margin: 8px 0 0; }
+.dash-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.dash-table th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: #666; padding: 6px 6px; border-bottom: 1px solid #e3e6e6; }
+.dash-table td { padding: 8px 6px; border-bottom: 1px solid #f0f2f2; }
+.dash-table .num { text-align: right; white-space: nowrap; }
+.dash-table a { color: #007185; text-decoration: none; }
+.dash-table a:hover { text-decoration: underline; }
+.dash-strong { font-weight: 700; }
+.dash-bar-wrap { display: flex; align-items: center; gap: 8px; min-width: 120px; }
+.dash-bar { display: inline-block; height: 10px; border-radius: 5px; background: #febd69; min-width: 2px; }
+.dash-bar-num { font-weight: 700; font-size: 13px; }
+@media (max-width: 520px) { .dash-grid { grid-template-columns: 1fr; } }

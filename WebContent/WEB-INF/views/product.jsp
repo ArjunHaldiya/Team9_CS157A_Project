@@ -130,7 +130,17 @@
         <% } else if (histories == null || histories.isEmpty()) { %>
         <p class="hist-empty">No price history yet.</p>
         <% } else { %>
-        <ul class="pd-trends">
+        <% if (com.pricescout.util.PriceChart.hasHistory(histories)) { %>
+            <div class="pd-chart-wrap">
+                <%= com.pricescout.util.PriceChart.svg(histories, System.currentTimeMillis()) %>
+                <ul class="pd-chart-legend">
+                    <% for (int si = 0; si < histories.size(); si++) { %>
+                    <li><span class="pd-chart-swatch" style="background:<%= com.pricescout.util.PriceChart.colorFor(histories.get(si).getStoreName(), si) %>"></span><%= HtmlUtil.esc(histories.get(si).getStoreName()) %></li>
+                    <% } %>
+                </ul>
+            </div>
+            <% } %>
+            <ul class="pd-trends">
             <% for (StoreHistory h : histories) {
                    BigDecimal change = h.getChangePercent(); %>
             <li>
