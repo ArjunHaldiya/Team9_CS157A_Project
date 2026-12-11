@@ -1,9 +1,13 @@
 package com.pricescout.dao;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.Map;
 
 import com.pricescout.model.DashboardData;
 
@@ -13,11 +17,7 @@ import com.pricescout.model.DashboardData;
  */
 public class AdminDashboardDAO {
 
-    private static final String CATEGORY_CASE =
-        "CASE WHEN EXISTS (SELECT 1 FROM electronics e WHERE e.product_id = p.product_id) THEN 'Electronics' " +
-        "     WHEN EXISTS (SELECT 1 FROM household h WHERE h.product_id = p.product_id) THEN 'Household' " +
-        "     WHEN EXISTS (SELECT 1 FROM books b WHERE b.product_id = p.product_id) THEN 'Books' " +
-        "     ELSE 'Other' END";
+    private static final int TOP_N = 5;
 
     public DashboardData load() throws SQLException {
         DashboardData d = new DashboardData();
@@ -41,7 +41,7 @@ public class AdminDashboardDAO {
             " (SELECT COUNT(*) FROM users WHERE role = 'CUSTOMER') AS customers, " +
             " (SELECT COUNT(*) FROM users WHERE account_status = 'SUSPENDED') AS suspended, " +
             " (SELECT COUNT(DISTINCT c.user_id) FROM cart c JOIN cart_item ci ON ci.cart_id = c.cart_id) AS active_carts, " +
-            " (SELECT COALESCE(SUM(quantity), 0) FROM cart_item) AS cart_units, " +
+            " (SELECT SUM(quantity) FROM cart_item) AS cart_units, " +
             " (SELECT COUNT(*) FROM price_alert WHERE triggered = FALSE) AS alerts_watching, " +
             " (SELECT COUNT(*) FROM price_alert WHERE triggered = TRUE) AS alerts_reached, " +
             " (SELECT COUNT(*) FROM price_history WHERE recorded_at >= NOW() - INTERVAL 30 DAY) AS changes_30d";
@@ -55,7 +55,7 @@ public class AdminDashboardDAO {
             d.kpis.put("Customers", rs.getLong("customers"));
             d.kpis.put("Suspended accounts", rs.getLong("suspended"));
             d.kpis.put("Customers with items in cart", rs.getLong("active_carts"));
-            d.kpis.put("Units in carts", rs.getLong("cart_units"));
+            d.kpis.put("Units in carts", rs.getLong("cart_units"));   // SUM is NULL with no items; getLong gives 0
             d.kpis.put("Price alerts watching", rs.getLong("alerts_watching"));
             d.kpis.put("Price alerts reached", rs.getLong("alerts_reached"));
             d.kpis.put("Price changes (30 days)", rs.getLong("changes_30d"));
@@ -63,17 +63,18 @@ public class AdminDashboardDAO {
         }
     }
 
-    /** Products, listings and average listed price per category (category comes from the ISA subclass tables). */
+    /** Products, listings and average listed price per category. */
     private void loadCategories(Connection conn, DashboardData d) throws SQLException {
         String sql =
-            "SELECT category, COUNT(DISTINCT product_id) AS products, COUNT(listing_id) AS listings, AVG(price) AS avg_price " +
-            "FROM (SELECT p.product_id, " + CATEGORY_CASE + " AS category, pl.listing_id, pl.price " +
-            "      FROM products p LEFT JOIN price_listing pl ON pl.product_id = p.product_id) t " +
-            "GROUP BY category ORDER BY products DESC, category";
+            "SELECT cat.category, COUNT(DISTINCT p.product_id) AS products, COUNT(pl.listing_id) AS listings, " +
+            "       AVG(pl.price) AS avg_price " +
+            "FROM products p" + Categories.JOIN +
+            "LEFT JOIN price_listing pl ON pl.product_id = p.product_id " +
+            "GROUP BY cat.category ORDER BY products DESC, cat.category";
         try (PreparedStatement stmt = conn.prepareStatement(sql); ResultSet rs = stmt.executeQuery()) {
             while (rs.next()) {
-                d.categories.add(new DashboardData.CategoryRow(rs.getString("category"), rs.getLong("products"),
-                        rs.getLong("listings"), money(rs.getBigDecimal("avg_price"))));
+                d.categories.add(new DashboardData.CategoryRow(Categories.label(rs.getString("category")),
+                        rs.getLong("products"), rs.getLong("listings"), money(rs.getBigDecimal("avg_price"))));
             }
         }
     }
@@ -83,32 +84,39 @@ public class AdminDashboardDAO {
      * where this store has the lowest price. Ties count for every store sharing the lowest price.
      */
     private void loadStores(Connection conn, DashboardData d) throws SQLException {
-        String sql =
-            "SELECT s.store_name, COUNT(pl.listing_id) AS listings, AVG(pl.price) AS avg_price, " +
-            "       COALESCE(SUM(CASE WHEN pl.price = m.min_price AND m.stores >= 2 THEN 1 ELSE 0 END), 0) AS wins " +
-            "FROM stores s " +
-            "LEFT JOIN price_listing pl ON pl.store_id = s.store_id " +
-            "LEFT JOIN (SELECT product_id, MIN(price) AS min_price, COUNT(*) AS stores " +
-            "           FROM price_listing GROUP BY product_id) m ON m.product_id = pl.product_id " +
-            "GROUP BY s.store_id, s.store_name " +
-            "ORDER BY wins DESC, s.store_name";
-        try (PreparedStatement stmt = conn.prepareStatement(sql); ResultSet rs = stmt.executeQuery()) {
+        String winsSql =
+            "SELECT pl.store_id, COUNT(*) AS wins " +
+            "FROM price_listing pl " +
+            "JOIN (SELECT product_id, MIN(price) AS min_price FROM price_listing " +
+            "      GROUP BY product_id HAVING COUNT(*) >= 2) m " +
+            "  ON m.product_id = pl.product_id AND pl.price = m.min_price " +
+            "GROUP BY pl.store_id";
+        Map<Integer, Long> wins = new HashMap<>();
+        try (PreparedStatement stmt = conn.prepareStatement(winsSql); ResultSet rs = stmt.executeQuery()) {
+            while (rs.next()) wins.put(rs.getInt("store_id"), rs.getLong("wins"));
+        }
+        String storesSql =
+            "SELECT s.store_id, s.store_name, COUNT(pl.listing_id) AS listings, AVG(pl.price) AS avg_price " +
+            "FROM stores s LEFT JOIN price_listing pl ON pl.store_id = s.store_id " +
+            "GROUP BY s.store_id, s.store_name ORDER BY s.store_name";
+        try (PreparedStatement stmt = conn.prepareStatement(storesSql); ResultSet rs = stmt.executeQuery()) {
             while (rs.next()) {
+                long w = wins.containsKey(rs.getInt("store_id")) ? wins.get(rs.getInt("store_id")) : 0;
                 d.stores.add(new DashboardData.StoreRow(rs.getString("store_name"), rs.getLong("listings"),
-                        rs.getLong("wins"), money(rs.getBigDecimal("avg_price"))));
+                        w, money(rs.getBigDecimal("avg_price"))));
             }
         }
+        d.stores.sort((a, b) -> Long.compare(b.lowestWins, a.lowestWins));   // most wins first
     }
 
     /** Customer activity: products with the most price alerts (count = watchers, extra = alerts reached). */
     private void loadMostWatched(Connection conn, DashboardData d) throws SQLException {
         String sql =
-            "SELECT p.product_id, p.name, COUNT(*) AS watchers, " +
-            "       SUM(CASE WHEN pa.triggered THEN 1 ELSE 0 END) AS reached " +
+            "SELECT p.product_id, p.name, COUNT(*) AS watchers, SUM(pa.triggered) AS reached " +
             "FROM price_alert pa JOIN products p ON p.product_id = pa.product_id " +
-            "GROUP BY p.product_id, p.name ORDER BY watchers DESC, p.name LIMIT 5";
+            "GROUP BY p.product_id, p.name ORDER BY watchers DESC, p.name";
         try (PreparedStatement stmt = conn.prepareStatement(sql); ResultSet rs = stmt.executeQuery()) {
-            while (rs.next()) {
+            while (rs.next() && d.mostWatched.size() < TOP_N) {   // keep only the top 5 rows
                 d.mostWatched.add(new DashboardData.ProductRow(rs.getInt("product_id"), rs.getString("name"),
                         rs.getLong("watchers"), rs.getLong("reached")));
             }
@@ -123,16 +131,16 @@ public class AdminDashboardDAO {
             "JOIN cart c ON c.cart_id = ci.cart_id " +
             "JOIN price_listing pl ON pl.listing_id = ci.listing_id " +
             "JOIN products p ON p.product_id = pl.product_id " +
-            "GROUP BY p.product_id, p.name ORDER BY units DESC, p.name LIMIT 5";
+            "GROUP BY p.product_id, p.name ORDER BY units DESC, p.name";
         try (PreparedStatement stmt = conn.prepareStatement(sql); ResultSet rs = stmt.executeQuery()) {
-            while (rs.next()) {
+            while (rs.next() && d.mostCarted.size() < TOP_N) {    // keep only the top 5 rows
                 d.mostCarted.add(new DashboardData.ProductRow(rs.getInt("product_id"), rs.getString("name"),
                         rs.getLong("units"), rs.getLong("customers")));
             }
         }
     }
 
-    private static java.math.BigDecimal money(java.math.BigDecimal v) {
-        return v == null ? null : v.setScale(2, java.math.RoundingMode.HALF_UP);
+    private static BigDecimal money(BigDecimal v) {
+        return v == null ? null : v.setScale(2, RoundingMode.HALF_UP);
     }
 }

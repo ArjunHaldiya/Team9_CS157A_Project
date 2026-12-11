@@ -65,12 +65,9 @@ public class AdminPriceDAO {
     public List<AdminListing> listListings(String nameFilter) throws SQLException {
         StringBuilder sql = new StringBuilder(
             "SELECT pl.listing_id, p.product_id, p.name, s.store_name, pl.price, pl.last_updated, pl.product_url, " +
-            "  CASE WHEN EXISTS (SELECT 1 FROM electronics e WHERE e.product_id = p.product_id) THEN 'Electronics' " +
-            "       WHEN EXISTS (SELECT 1 FROM household h WHERE h.product_id = p.product_id) THEN 'Household' " +
-            "       WHEN EXISTS (SELECT 1 FROM books b WHERE b.product_id = p.product_id) THEN 'Books' " +
-            "       ELSE 'Other' END AS category " +
+            "  cat.category AS category " +
             "FROM price_listing pl " +
-            "JOIN products p ON p.product_id = pl.product_id " +
+            "JOIN products p ON p.product_id = pl.product_id" + Categories.JOIN +
             "JOIN stores s ON s.store_id = pl.store_id ");
         boolean filter = nameFilter != null && !nameFilter.trim().isEmpty();
         if (filter) sql.append("WHERE p.name LIKE ? ESCAPE '!' ");
@@ -87,7 +84,7 @@ public class AdminPriceDAO {
                 while (rs.next()) {
                     listings.add(new AdminListing(
                         rs.getInt("listing_id"), rs.getInt("product_id"), rs.getString("name"),
-                        rs.getString("category"), rs.getString("store_name"), rs.getBigDecimal("price"),
+                        Categories.label(rs.getString("category")), rs.getString("store_name"), rs.getBigDecimal("price"),
                         rs.getTimestamp("last_updated"), rs.getString("product_url")));
                 }
             }

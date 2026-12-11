@@ -18,16 +18,13 @@ public class PriceHistoryDAO {
     public String[] getProductInfo(int productId) throws SQLException {
         String sql =
             "SELECT p.name, " +
-            "  CASE WHEN EXISTS (SELECT 1 FROM electronics e WHERE e.product_id = p.product_id) THEN 'Electronics' " +
-            "       WHEN EXISTS (SELECT 1 FROM household h WHERE h.product_id = p.product_id) THEN 'Household' " +
-            "       WHEN EXISTS (SELECT 1 FROM books b WHERE b.product_id = p.product_id) THEN 'Books' " +
-            "       ELSE 'Other' END AS category " +
-            "FROM products p WHERE p.product_id = ?";
+            "  cat.category AS category " +
+            "FROM products p" + Categories.JOIN + "WHERE p.product_id = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, productId);
             try (ResultSet rs = stmt.executeQuery()) {
-                return rs.next() ? new String[] { rs.getString("name"), rs.getString("category") } : null;
+                return rs.next() ? new String[] { rs.getString("name"), Categories.label(rs.getString("category")) } : null;
             }
         }
     }

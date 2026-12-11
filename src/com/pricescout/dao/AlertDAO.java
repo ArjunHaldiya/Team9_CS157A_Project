@@ -33,8 +33,9 @@ public class AlertDAO {
     private static final String SELECT_ALERTS =
         "SELECT pa.alert_id, pa.product_id, p.name, pa.target_price, pa.triggered, " +
         "  (SELECT MIN(pl.price) FROM price_listing pl WHERE pl.product_id = pa.product_id) AS lowest_price, " +
-        "  (SELECT s.store_name FROM price_listing pl JOIN stores s ON s.store_id = pl.store_id " +
-        "    WHERE pl.product_id = pa.product_id ORDER BY pl.price, s.store_name LIMIT 1) AS lowest_store " +
+        "  (SELECT MIN(s.store_name) FROM price_listing pl JOIN stores s ON s.store_id = pl.store_id " +
+        "    WHERE pl.product_id = pa.product_id AND pl.price = " +
+        "      (SELECT MIN(pl2.price) FROM price_listing pl2 WHERE pl2.product_id = pa.product_id)) AS lowest_store " +
         "FROM price_alert pa JOIN products p ON p.product_id = pa.product_id " +
         "WHERE pa.user_id = ? ";
 
@@ -72,7 +73,7 @@ public class AlertDAO {
         String exists = "SELECT 1 FROM products WHERE product_id = ?";
         String lowest =
             "SELECT pl.price, s.store_name FROM price_listing pl JOIN stores s ON s.store_id = pl.store_id " +
-            "WHERE pl.product_id = ? ORDER BY pl.price, s.store_name LIMIT 1";
+            "WHERE pl.product_id = ? ORDER BY pl.price, s.store_name";   // cheapest first; Java reads only the first row
         String upsert =
             "INSERT INTO price_alert (user_id, product_id, target_price, triggered) VALUES (?, ?, ?, ?) " +
             "ON DUPLICATE KEY UPDATE target_price = ?, triggered = ?";

@@ -19,11 +19,6 @@ public class CartDAO {
 
     public static final int MAX_QUANTITY = 99;
 
-    private static final String CATEGORY_CASE =
-        "CASE WHEN EXISTS (SELECT 1 FROM electronics e WHERE e.product_id = p.product_id) THEN 'Electronics' " +
-        "     WHEN EXISTS (SELECT 1 FROM household h WHERE h.product_id = p.product_id) THEN 'Household' " +
-        "     WHEN EXISTS (SELECT 1 FROM books b WHERE b.product_id = p.product_id) THEN 'Books' " +
-        "     ELSE 'Other' END";
 
     /** Cart is 1:1 with users; create it on demand if a user somehow has none. */
     int getOrCreateCartId(Connection conn, int userId) throws SQLException {
@@ -128,13 +123,12 @@ public class CartDAO {
 
     /** Total quantity across all items (stored in cart.cart_size), for the header cart badge. */
     public int countItems(int userId) throws SQLException {
-        String sql = "SELECT COALESCE((SELECT cart_size FROM cart WHERE user_id = ?), 0)";
+        String sql = "SELECT cart_size FROM cart WHERE user_id = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, userId);
             try (ResultSet rs = stmt.executeQuery()) {
-                rs.next();
-                return rs.getInt(1);
+                return rs.next() ? rs.getInt(1) : 0;   // no cart row yet = 0 items
             }
         }
     }
@@ -143,14 +137,15 @@ public class CartDAO {
     public List<CartItem> getItems(int userId) throws SQLException {
         String sql =
             "SELECT ci.cart_item_id, ci.quantity, pl.price, p.product_id, p.name, s.store_name, " +
-            "       " + CATEGORY_CASE + " AS category, " +
+            "       cat.category AS category, " +
             "       (SELECT MIN(pl2.price) FROM price_listing pl2 WHERE pl2.product_id = p.product_id) AS best_price, " +
-            "       (SELECT s2.store_name FROM price_listing pl2 JOIN stores s2 ON s2.store_id = pl2.store_id " +
-            "         WHERE pl2.product_id = p.product_id ORDER BY pl2.price, s2.store_name LIMIT 1) AS best_store " +
+            "       (SELECT MIN(s2.store_name) FROM price_listing pl2 JOIN stores s2 ON s2.store_id = pl2.store_id " +
+            "         WHERE pl2.product_id = p.product_id AND pl2.price = " +
+            "           (SELECT MIN(pl3.price) FROM price_listing pl3 WHERE pl3.product_id = p.product_id)) AS best_store " +
             "FROM cart c " +
             "JOIN cart_item ci ON ci.cart_id = c.cart_id " +
             "JOIN price_listing pl ON pl.listing_id = ci.listing_id " +
-            "JOIN products p ON p.product_id = pl.product_id " +
+            "JOIN products p ON p.product_id = pl.product_id" + Categories.JOIN +
             "JOIN stores s ON s.store_id = pl.store_id " +
             "WHERE c.user_id = ? " +
             "ORDER BY p.name ASC";
@@ -165,7 +160,7 @@ public class CartDAO {
                         rs.getInt("cart_item_id"), 
                         rs.getInt("product_id"), 
                         rs.getString("name"),
-                        rs.getString("category"), 
+                        Categories.label(rs.getString("category")), 
                         rs.getString("store_name"), 
                         rs.getBigDecimal("price"),
                         rs.getInt("quantity"), 
@@ -198,35 +193,52 @@ public class CartDAO {
     }
 
     // ===== Derived cart totals (cart.cart_size, cart.total_cost) =====
-    // Recomputed with one plain UPDATE whenever a cart item or a listing price changes.
+    // SUM(...) adds up the cart's items; with no items SUM returns NULL, which Java turns into 0.
+    // Then one plain UPDATE stores the result on the cart row.
 
-    private static final String REFRESH_TOTALS =
-        "UPDATE cart c SET " +
-        "  c.cart_size  = (SELECT COALESCE(SUM(ci.quantity), 0) FROM cart_item ci WHERE ci.cart_id = c.cart_id), " +
-        "  c.total_cost = (SELECT COALESCE(SUM(ci.quantity * pl.price), 0) FROM cart_item ci " +
-        "                  JOIN price_listing pl ON pl.listing_id = ci.listing_id WHERE ci.cart_id = c.cart_id)";
-
-    /** Recompute one cart's totals. */
+    /** Recompute and store one cart's totals. */
     static void refreshCart(Connection conn, int cartId) throws SQLException {
-        try (PreparedStatement stmt = conn.prepareStatement(REFRESH_TOTALS + " WHERE c.cart_id = ?")) {
+        int size = 0;
+        BigDecimal cost = BigDecimal.ZERO;
+        String sumSql = "SELECT SUM(ci.quantity) AS units, SUM(ci.quantity * pl.price) AS cost " +
+                        "FROM cart_item ci JOIN price_listing pl ON pl.listing_id = ci.listing_id " +
+                        "WHERE ci.cart_id = ?";
+        try (PreparedStatement stmt = conn.prepareStatement(sumSql)) {
             stmt.setInt(1, cartId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    size = rs.getInt("units");                        // NULL -> 0
+                    if (rs.getBigDecimal("cost") != null) cost = rs.getBigDecimal("cost");
+                }
+            }
+        }
+        try (PreparedStatement stmt = conn.prepareStatement(
+                "UPDATE cart SET cart_size = ?, total_cost = ? WHERE cart_id = ?")) {
+            stmt.setInt(1, size);
+            stmt.setBigDecimal(2, cost);
+            stmt.setInt(3, cartId);
             stmt.executeUpdate();
         }
     }
 
     /** Recompute every cart that holds this listing (call after its price changes). */
     public static void refreshCartsWithListing(Connection conn, int listingId) throws SQLException {
-        try (PreparedStatement stmt = conn.prepareStatement(REFRESH_TOTALS +
-                " WHERE c.cart_id IN (SELECT ci2.cart_id FROM cart_item ci2 WHERE ci2.listing_id = ?)")) {
-            stmt.setInt(1, listingId);
-            stmt.executeUpdate();
-        }
+        refreshCartsFrom(conn, "SELECT DISTINCT cart_id FROM cart_item WHERE listing_id = ?", listingId);
     }
 
     /** Recompute all carts (call after admin deletes that remove cart items). */
     public static void refreshAllCarts(Connection conn) throws SQLException {
-        try (PreparedStatement stmt = conn.prepareStatement(REFRESH_TOTALS)) {
-            stmt.executeUpdate();
+        refreshCartsFrom(conn, "SELECT cart_id FROM cart", null);
+    }
+
+    private static void refreshCartsFrom(Connection conn, String idSql, Integer param) throws SQLException {
+        java.util.List<Integer> ids = new ArrayList<>();
+        try (PreparedStatement stmt = conn.prepareStatement(idSql)) {
+            if (param != null) stmt.setInt(1, param);
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) ids.add(rs.getInt(1));
+            }
         }
+        for (int id : ids) refreshCart(conn, id);
     }
 }
