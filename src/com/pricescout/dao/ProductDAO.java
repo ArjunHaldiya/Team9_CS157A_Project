@@ -21,15 +21,10 @@ public class ProductDAO {
     private static final String BASE_SELECT =
         "SELECT * FROM (" +
         "  SELECT p.product_id, p.name AS product_name, p.image_url, " +
-        "         CASE WHEN e.product_id IS NOT NULL THEN 'Electronics' " +
-        "              WHEN h.product_id IS NOT NULL THEN 'Household' " +
-        "              WHEN b.product_id IS NOT NULL THEN 'Books' " +
-        "              ELSE 'Other' END AS category_name, " +
+        "         cat.category AS category_name, " +
         "         s.store_name, pl.price " +
         "  FROM products p " +
-        "  LEFT JOIN electronics e ON e.product_id = p.product_id " +
-        "  LEFT JOIN household h ON h.product_id = p.product_id " +
-        "  LEFT JOIN books b ON b.product_id = p.product_id " +
+        "  LEFT JOIN " + Categories.SUBCLASS_UNION + " cat ON cat.product_id = p.product_id " +
         "  JOIN price_listing pl ON pl.product_id = p.product_id " +
         "  JOIN stores s ON s.store_id = pl.store_id" +
         ") t ";
@@ -44,8 +39,12 @@ public class ProductDAO {
             params.add("%" + keyword.trim() + "%");
         }
         if (category != null && !category.trim().isEmpty() && !category.equalsIgnoreCase("All")) {
-            sql.append("AND category_name = ? ");
-            params.add(category.trim());
+            if (category.trim().equalsIgnoreCase(Categories.OTHER)) {
+                sql.append("AND category_name IS NULL ");   // no subclass row = Other
+            } else {
+                sql.append("AND category_name = ? ");
+                params.add(category.trim());
+            }
         }
         sql.append("ORDER BY product_name, store_name");
 
@@ -66,7 +65,7 @@ public class ProductDAO {
                         product = new Product(
                             productId,
                             rs.getString("product_name"),
-                            rs.getString("category_name"),
+                            Categories.label(rs.getString("category_name")),
                             rs.getString("image_url")
                         );
                         byId.put(productId, product);

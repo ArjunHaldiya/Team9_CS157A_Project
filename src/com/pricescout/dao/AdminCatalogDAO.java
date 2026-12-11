@@ -13,18 +13,9 @@ import com.pricescout.model.AdminProduct;
 
 public class AdminCatalogDAO {
 
-    private static final String CATEGORY_LABEL =
-        "CASE WHEN e.product_id IS NOT NULL THEN 'Electronics' " +
-        "     WHEN h.product_id IS NOT NULL THEN 'Household' " +
-        "     WHEN b.product_id IS NOT NULL THEN 'Books' ELSE 'Other' END";
-    private static final String CATEGORY_TYPE =
-        "CASE WHEN e.product_id IS NOT NULL THEN 'ELECTRONICS' " +
-        "     WHEN h.product_id IS NOT NULL THEN 'HOUSEHOLD' " +
-        "     WHEN b.product_id IS NOT NULL THEN 'BOOKS' ELSE 'OTHER' END";
-    private static final String CATEGORY_ID =
-        "CASE WHEN e.product_id IS NOT NULL THEN 1 " +
-        "     WHEN h.product_id IS NOT NULL THEN 2 " +
-        "     WHEN b.product_id IS NOT NULL THEN 3 ELSE 4 END";
+    /** Index = category id used by the admin form (1-4). */
+    private static final String[] CATEGORY_NAMES = {"", "Electronics", "Household", "Books", "Other"};
+
 
     public List<AdminCategory> listCategories() {
         List<AdminCategory> categories = new ArrayList<>();
@@ -38,8 +29,7 @@ public class AdminCatalogDAO {
     public List<AdminProduct> listProducts() throws SQLException {
         List<AdminProduct> products = new ArrayList<>();
         String sql =
-            "SELECT p.product_id, p.name, p.description, p.image_url, " + CATEGORY_ID + " AS category_id, " +
-            CATEGORY_LABEL + " AS category_name, " + CATEGORY_TYPE + " AS category_type, " +
+            "SELECT p.product_id, p.name, p.description, p.image_url, e.product_id AS e_id, h.product_id AS h_id, b.product_id AS b_id, " +
             "e.brand AS e_brand, e.model_number, e.warranty_months, " +
             "h.brand AS h_brand, h.material, h.dimensions, b.author, b.isbn, b.publisher " +
             "FROM products p " +
@@ -52,10 +42,12 @@ public class AdminCatalogDAO {
             while (rs.next()) {
                 int warranty = rs.getInt("warranty_months");
                 Integer warrantyMonths = rs.wasNull() ? null : warranty;
+                // Category = whichever subclass table has this product (none = Other).
+                int catId = rs.getObject("e_id") != null ? 1 : rs.getObject("h_id") != null ? 2
+                          : rs.getObject("b_id") != null ? 3 : 4;
                 products.add(new AdminProduct(
                     rs.getInt("product_id"), rs.getString("name"), rs.getString("description"),
-                    rs.getString("image_url"), rs.getInt("category_id"), rs.getString("category_name"),
-                    rs.getString("category_type"), rs.getString("e_brand"), rs.getString("model_number"),
+                    rs.getString("image_url"), catId, CATEGORY_NAMES[catId], categoryTypeForId(catId), rs.getString("e_brand"), rs.getString("model_number"),
                     warrantyMonths, rs.getString("material"), rs.getString("dimensions"),
                     rs.getString("author"), rs.getString("isbn"), rs.getString("publisher")));
             }

@@ -13,7 +13,7 @@ CREATE TABLE users (
     created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
---Products (shared attributes; ISA superclass)
+-- Products (shared attributes; ISA superclass)
 CREATE TABLE products (
     product_id   INT AUTO_INCREMENT PRIMARY KEY,
     name         VARCHAR(200) NOT NULL,
@@ -21,7 +21,7 @@ CREATE TABLE products (
     image_url    VARCHAR(500)
 );
 
---Electronics (ISA subclass of Products)
+-- Electronics (ISA subclass of Products)
 CREATE TABLE electronics (
     product_id      INT PRIMARY KEY,
     brand           VARCHAR(100),
@@ -30,7 +30,7 @@ CREATE TABLE electronics (
     FOREIGN KEY (product_id) REFERENCES products(product_id)
 );
 
---Household (ISA subclass of Products)
+-- Household (ISA subclass of Products)
 CREATE TABLE household (
     product_id INT PRIMARY KEY,
     brand      VARCHAR(100),
@@ -39,7 +39,7 @@ CREATE TABLE household (
     FOREIGN KEY (product_id) REFERENCES products(product_id)
 );
 
---Books (ISA subclass of Products)
+-- Books (ISA subclass of Products)
 CREATE TABLE books (
     product_id INT PRIMARY KEY,
     author     VARCHAR(150),
@@ -48,13 +48,13 @@ CREATE TABLE books (
     FOREIGN KEY (product_id) REFERENCES products(product_id)
 );
 
---Stores
+-- Stores
 CREATE TABLE stores (
     store_id   INT AUTO_INCREMENT PRIMARY KEY,
     store_name VARCHAR(100) NOT NULL UNIQUE
 );
 
---PriceListing
+-- PriceListing
 CREATE TABLE price_listing (
     listing_id   INT AUTO_INCREMENT PRIMARY KEY,
     product_id   INT NOT NULL,
@@ -67,7 +67,7 @@ CREATE TABLE price_listing (
     UNIQUE KEY unique_product_store (product_id, store_id)
 );
 
---PriceHistory
+-- PriceHistory
 CREATE TABLE price_history (
     history_id  INT AUTO_INCREMENT PRIMARY KEY,
     listing_id  INT NOT NULL,
@@ -85,7 +85,7 @@ CREATE TABLE cart (
     FOREIGN KEY (user_id) REFERENCES users(user_id)
 );
 
---CartItem
+-- CartItem
 CREATE TABLE cart_item (
     cart_item_id INT AUTO_INCREMENT PRIMARY KEY,
     cart_id      INT NOT NULL,
@@ -346,11 +346,12 @@ INSERT INTO cart_item (cart_id, listing_id, quantity) VALUES
     (10, 65, 1);
 
 UPDATE cart c
-SET c.cart_size  = (SELECT COALESCE(SUM(ci.quantity), 0)
+SET c.cart_size  = (SELECT SUM(ci.quantity)
                     FROM cart_item ci WHERE ci.cart_id = c.cart_id),
-    c.total_cost = (SELECT COALESCE(SUM(ci.quantity * pl.price), 0)
+    c.total_cost = (SELECT SUM(ci.quantity * pl.price)
                     FROM cart_item ci JOIN price_listing pl ON pl.listing_id = ci.listing_id
-                    WHERE ci.cart_id = c.cart_id);
+                    WHERE ci.cart_id = c.cart_id)
+WHERE c.cart_id IN (SELECT cart_id FROM cart_item);   -- empty carts keep the default 0
 
 
 INSERT INTO price_alert (user_id, product_id, target_price) VALUES
