@@ -36,7 +36,7 @@ public class CartServlet extends HttpServlet {
         session.removeAttribute("cartFlash");
         try {
             List<CartItem> items = cartDAO.getItems(user.getId());
-            // cart_size and total_cost are stored on the cart row and kept current by triggers.
+            // cart_size and total_cost are stored on the cart row and kept current by CartDAO.
             CartDAO.CartTotals totals = cartDAO.getTotals(user.getId());
             BigDecimal subtotal = totals.totalCost;
             int count = totals.cartSize;

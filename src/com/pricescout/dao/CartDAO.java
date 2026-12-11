@@ -78,13 +78,13 @@ public class CartDAO {
                 stmt.setInt(3, quantity);
                 stmt.executeUpdate();
             }
+            refreshCart(conn, cartId);
             return label;
         }
     }
 
     public boolean updateQuantity(int userId, int itemId, int quantity) throws SQLException {
-        // Look up the user's cart first, then update by cart_id. (Joining cart inside the UPDATE
-        // would make MySQL reject it: the cart_item triggers update cart.cart_size/total_cost.)
+        // Look up the user's cart first, then update by cart_id (only their own items).
         try (Connection conn = DBConnection.getConnection()) {
             Integer cartId = findCartId(conn, userId);
             if (cartId == null) return false;
@@ -93,13 +93,15 @@ public class CartDAO {
                 stmt.setInt(1, quantity);
                 stmt.setInt(2, itemId);
                 stmt.setInt(3, cartId);
-                return stmt.executeUpdate() > 0;
+                boolean changed = stmt.executeUpdate() > 0;
+                refreshCart(conn, cartId);
+                return changed;
             }
         }
     }
 
     public boolean removeItem(int userId, int itemId) throws SQLException {
-        // Same reason as updateQuantity: resolve the cart first, then delete by cart_id.
+        // Resolve the user's cart first, then delete by cart_id (only their own items).
         try (Connection conn = DBConnection.getConnection()) {
             Integer cartId = findCartId(conn, userId);
             if (cartId == null) return false;
@@ -107,7 +109,9 @@ public class CartDAO {
                     "DELETE FROM cart_item WHERE cart_item_id = ? AND cart_id = ?")) {
                 stmt.setInt(1, itemId);
                 stmt.setInt(2, cartId);
-                return stmt.executeUpdate() > 0;
+                boolean changed = stmt.executeUpdate() > 0;
+                refreshCart(conn, cartId);
+                return changed;
             }
         }
     }
@@ -122,7 +126,7 @@ public class CartDAO {
         }
     }
 
-    /** Total quantity across all items (cart.cart_size, kept current by triggers), for the header cart badge. */
+    /** Total quantity across all items (stored in cart.cart_size), for the header cart badge. */
     public int countItems(int userId) throws SQLException {
         String sql = "SELECT COALESCE((SELECT cart_size FROM cart WHERE user_id = ?), 0)";
         try (Connection conn = DBConnection.getConnection();
@@ -174,7 +178,7 @@ public class CartDAO {
         return items;
     }
 
-    /** Stored cart totals from the cart row (maintained by triggers in database/schema.sql). */
+    /** Stored cart totals from the cart row (kept current by refreshCart below). */
     public static class CartTotals {
         public final int cartSize;
         public final BigDecimal totalCost;
@@ -190,6 +194,39 @@ public class CartDAO {
                 return rs.next() ? new CartTotals(rs.getInt("cart_size"), rs.getBigDecimal("total_cost"))
                                  : new CartTotals(0, BigDecimal.ZERO.setScale(2));
             }
+        }
+    }
+
+    // ===== Derived cart totals (cart.cart_size, cart.total_cost) =====
+    // Recomputed with one plain UPDATE whenever a cart item or a listing price changes.
+
+    private static final String REFRESH_TOTALS =
+        "UPDATE cart c SET " +
+        "  c.cart_size  = (SELECT COALESCE(SUM(ci.quantity), 0) FROM cart_item ci WHERE ci.cart_id = c.cart_id), " +
+        "  c.total_cost = (SELECT COALESCE(SUM(ci.quantity * pl.price), 0) FROM cart_item ci " +
+        "                  JOIN price_listing pl ON pl.listing_id = ci.listing_id WHERE ci.cart_id = c.cart_id)";
+
+    /** Recompute one cart's totals. */
+    static void refreshCart(Connection conn, int cartId) throws SQLException {
+        try (PreparedStatement stmt = conn.prepareStatement(REFRESH_TOTALS + " WHERE c.cart_id = ?")) {
+            stmt.setInt(1, cartId);
+            stmt.executeUpdate();
+        }
+    }
+
+    /** Recompute every cart that holds this listing (call after its price changes). */
+    public static void refreshCartsWithListing(Connection conn, int listingId) throws SQLException {
+        try (PreparedStatement stmt = conn.prepareStatement(REFRESH_TOTALS +
+                " WHERE c.cart_id IN (SELECT ci2.cart_id FROM cart_item ci2 WHERE ci2.listing_id = ?)")) {
+            stmt.setInt(1, listingId);
+            stmt.executeUpdate();
+        }
+    }
+
+    /** Recompute all carts (call after admin deletes that remove cart items). */
+    public static void refreshAllCarts(Connection conn) throws SQLException {
+        try (PreparedStatement stmt = conn.prepareStatement(REFRESH_TOTALS)) {
+            stmt.executeUpdate();
         }
     }
 }

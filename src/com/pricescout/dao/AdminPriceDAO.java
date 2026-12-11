@@ -165,6 +165,7 @@ public class AdminPriceDAO {
                     stmt.executeUpdate();
                 }
                 int triggered = triggerAlerts(conn, productId);
+                CartDAO.refreshCartsWithListing(conn, listingId); // carts holding it get the new total
                 conn.commit();
                 return new PriceChange(productName, storeName, oldPrice, newPrice, triggered);
             } catch (SQLException | RuntimeException e) {
@@ -229,6 +230,7 @@ public class AdminPriceDAO {
                 int carts = deleteWhere(conn, "DELETE FROM cart_item WHERE listing_id = ?", listingId);
                 int history = deleteWhere(conn, "DELETE FROM price_history WHERE listing_id = ?", listingId);
                 deleteWhere(conn, "DELETE FROM price_listing WHERE listing_id = ?", listingId);
+                CartDAO.refreshAllCarts(conn); // its cart items were removed
                 conn.commit();
                 return new Removal(productName, storeName, carts, history);
             } catch (SQLException | RuntimeException e) {

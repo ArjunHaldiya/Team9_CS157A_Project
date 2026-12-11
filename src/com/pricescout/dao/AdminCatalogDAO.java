@@ -140,7 +140,8 @@ public class AdminCatalogDAO {
                 deleteWhere(conn, "DELETE FROM price_alert WHERE product_id = ?", productId);
                 deleteSubtypeRows(conn, productId);
                 deleteWhere(conn, "DELETE FROM products WHERE product_id = ?", productId);
-                conn.commit();
+                CartDAO.refreshAllCarts(conn); // its cart items were removed
+            conn.commit();
                 return true;
             } catch (SQLException | RuntimeException e) {
                 conn.rollback();

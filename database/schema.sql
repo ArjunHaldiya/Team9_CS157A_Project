@@ -89,8 +89,8 @@ CREATE TABLE price_history (
 CREATE TABLE cart (
     cart_id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL UNIQUE,
-    cart_size  INT NOT NULL DEFAULT 0,
-    total_cost DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+    cart_size  INT NOT NULL DEFAULT 0,             -- derived: total units in the cart
+    total_cost DECIMAL(10, 2) NOT NULL DEFAULT 0.00, -- derived: SUM(quantity * current price)
     FOREIGN KEY (user_id) REFERENCES users(user_id)
 );
 
@@ -117,56 +117,6 @@ CREATE TABLE price_alert (
     UNIQUE KEY unique_user_product_alert (user_id, product_id)
 );
 
--- 12. Cart totals (cart_size, total_cost) are derived from cart_item and price_listing.
---     They are stored on cart (per the ERD) and kept correct by triggers, so no code path
---     can leave them stale: any cart_item change, or a listing price change, recomputes them.
---     cart_size  = total units in the cart (SUM of quantity)
---     total_cost = SUM(quantity * current listing price)
-DELIMITER $$
-CREATE PROCEDURE refresh_cart_totals(IN p_cart_id INT)
-BEGIN
-    UPDATE cart c
-    SET c.cart_size  = (SELECT COALESCE(SUM(ci.quantity), 0)
-                        FROM cart_item ci WHERE ci.cart_id = p_cart_id),
-        c.total_cost = (SELECT COALESCE(SUM(ci.quantity * pl.price), 0)
-                        FROM cart_item ci JOIN price_listing pl ON pl.listing_id = ci.listing_id
-                        WHERE ci.cart_id = p_cart_id)
-    WHERE c.cart_id = p_cart_id;
-END$$
-
-CREATE TRIGGER trg_cart_item_after_insert AFTER INSERT ON cart_item
-FOR EACH ROW
-BEGIN
-    CALL refresh_cart_totals(NEW.cart_id);
-END$$
-
-CREATE TRIGGER trg_cart_item_after_update AFTER UPDATE ON cart_item
-FOR EACH ROW
-BEGIN
-    CALL refresh_cart_totals(NEW.cart_id);
-    IF OLD.cart_id <> NEW.cart_id THEN
-        CALL refresh_cart_totals(OLD.cart_id);
-    END IF;
-END$$
-
-CREATE TRIGGER trg_cart_item_after_delete AFTER DELETE ON cart_item
-FOR EACH ROW
-BEGIN
-    CALL refresh_cart_totals(OLD.cart_id);
-END$$
-
-CREATE TRIGGER trg_price_listing_cart_totals AFTER UPDATE ON price_listing
-FOR EACH ROW
-BEGIN
-    IF NEW.price <> OLD.price THEN
-        UPDATE cart c
-        SET c.total_cost = (SELECT COALESCE(SUM(ci.quantity * pl.price), 0)
-                            FROM cart_item ci JOIN price_listing pl ON pl.listing_id = ci.listing_id
-                            WHERE ci.cart_id = c.cart_id)
-        WHERE c.cart_id IN (SELECT ci2.cart_id FROM cart_item ci2 WHERE ci2.listing_id = NEW.listing_id);
-    END IF;
-END$$
-DELIMITER ;
 
 -- ============================= Seed data =============================
 
@@ -404,6 +354,15 @@ INSERT INTO cart_item (cart_id, listing_id, quantity) VALUES
     (9, 18, 1),
     (10, 40, 2),
     (10, 65, 1);
+
+-- Fill in the derived cart totals for the seed carts above.
+-- (The app runs this same query from CartDAO whenever a cart or a price changes.)
+UPDATE cart c
+SET c.cart_size  = (SELECT COALESCE(SUM(ci.quantity), 0)
+                    FROM cart_item ci WHERE ci.cart_id = c.cart_id),
+    c.total_cost = (SELECT COALESCE(SUM(ci.quantity * pl.price), 0)
+                    FROM cart_item ci JOIN price_listing pl ON pl.listing_id = ci.listing_id
+                    WHERE ci.cart_id = c.cart_id);
 
 -- 12 rows
 INSERT INTO price_alert (user_id, product_id, target_price) VALUES

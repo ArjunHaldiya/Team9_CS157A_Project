@@ -19,7 +19,7 @@ PriceScout is a price-comparison web app that shows what a product costs at **Be
 - **Account:** edit name and email, change password
 
 ### Admins
-- **Dashboard** (\`/admin\`): catalog and customer activity summary (lowest price wins per store, products per category, most watched and most carted products)
+- **Dashboard** (`/admin`): catalog and customer activity summary (lowest price wins per store, products per category, most watched and most carted products)
 - **Manage catalog:** add, edit, and delete products along with their category-specific attributes
 - **Manage prices:** add, change, or remove a store's listing. Every price change is saved to price history
 - **Manage users:** suspend, restore, or delete accounts
@@ -30,15 +30,15 @@ PriceScout is a price-comparison web app that shows what a product costs at **Be
 |---|---|
 | Language | Java 21 |
 | Web | Jakarta Servlets 6.0 + JSP (Tomcat 10.1 or 11) |
-| Database | MySQL 8 via JDBC (\`mysql-connector-j\`, bundled in \`WebContent/WEB-INF/lib\`) |
+| Database | MySQL 8 via JDBC (`mysql-connector-j`, bundled in `WebContent/WEB-INF/lib`) |
 | Frontend | JSP, CSS, vanilla JavaScript. The price chart is server-rendered SVG, no chart library |
 | IDE | Eclipse (Dynamic Web Project) |
 
 ## Project structure
 
-\`\`\`
+```
 database/
-  schema.sql                 Full schema, triggers, and seed data (run this to create the DB)
+  schema.sql                 Full schema and seed data (run this to create the DB)
 src/com/pricescout/
   dao/                       All SQL lives here (PreparedStatement only)
   filter/AuthFilter.java     Server-side sign-in and role checks
@@ -49,7 +49,7 @@ WebContent/
   index.jsp                  Storefront (search, browse, compare)
   WEB-INF/views/             All other pages (product, cart, account, watchlist, admin...)
   css/style.css, js/main.js
-\`\`\`
+```
 
 ## Database
 
@@ -60,22 +60,21 @@ WebContent/
 - **cart** (1:1 with users), **cart_item** (weak entity of cart), **price_alert**
 
 Highlights:
-- \`cart.cart_size\` and \`cart.total_cost\` are derived values kept correct by a stored procedure (\`refresh_cart_totals\`) and triggers on \`cart_item\` and \`price_listing\`, so they never go stale.
+- `cart.cart_size` (total units) and `cart.total_cost` (sum of quantity x current price) are derived values. `CartDAO` recomputes them with one `UPDATE cart SET ... = (SELECT SUM(...))` query whenever a cart item or a listing price changes.
 - Unique constraints enforce one listing per (product, store), one cart row per (cart, listing), and one alert per (user, product).
 - Seed data: 12 users, 36 products, 3 stores, 66 listings, 30 history rows, 10 carts, 18 cart items, 12 alerts.
 
-> **Note for developers:** don't \`JOIN cart\` inside an \`UPDATE\` or \`DELETE\` on \`cart_item\`. MySQL rejects it (error 1442) because the triggers update \`cart\`. Look up the \`cart_id\` first, then update or delete by \`cart_id\`.
 
 ## Running it locally (Eclipse + Tomcat + MySQL)
 
-1. **Create the database.** In MySQL Workbench, open \`database/schema.sql\` and run the whole script. It drops and recreates the \`pricescout\` database, so re-run it any time the schema changes.
-2. **Database login.** The app connects to \`localhost:3306/pricescout\` as \`root\` by default. To use different credentials without editing code, set these environment variables (in Eclipse: Run Configurations > your Tomcat server > Environment):
+1. **Create the database.** In MySQL Workbench, open `database/schema.sql` and run the whole script. It drops and recreates the `pricescout` database, so re-run it any time the schema changes.
+2. **Database login.** The app connects to `localhost:3306/pricescout` as `root` by default. To use different credentials without editing code, set these environment variables (in Eclipse: Run Configurations > your Tomcat server > Environment):
 
    | Variable | Default |
    |---|---|
-   | \`PRICESCOUT_DB_URL\` | \`jdbc:mysql://localhost:3306/pricescout?...\` |
-   | \`PRICESCOUT_DB_USER\` | \`root\` |
-   | \`PRICESCOUT_DB_PASSWORD\` | the value in \`DBConnection.java\` |
+   | `PRICESCOUT_DB_URL` | `jdbc:mysql://localhost:3306/pricescout?...` |
+   | `PRICESCOUT_DB_USER` | `root` |
+   | `PRICESCOUT_DB_PASSWORD` | the value in `DBConnection.java` |
 
 3. **Import the project.** In Eclipse: File > Import > Existing Projects into Workspace, then select this folder.
 4. **Add Tomcat.** Window > Preferences > Server > Runtime Environments > Add, and choose Apache Tomcat 10.1 or 11 with a Java 21 JDK.
@@ -83,7 +82,7 @@ Highlights:
 
 ## Running it in GitHub Codespaces (Docker)
 
-\`\`\`bash
+```bash
 # 1. MySQL (pick any password)
 docker run -d --name ps-mysql --network host -e MYSQL_ROOT_PASSWORD=<password> mysql:8.4
 # wait ~30 seconds for MySQL to start, then load the schema
@@ -97,24 +96,24 @@ docker run --rm -v $PWD/src:/src:ro -v /tmp/ps-app:/app tomcat:10.1-jdk21 sh -c 
 # 3. Tomcat
 docker run -d --name ps-tomcat --network host -e PRICESCOUT_DB_PASSWORD=<password> \
   -v /tmp/ps-app:/usr/local/tomcat/webapps/PriceScout tomcat:10.1-jdk21
-\`\`\`
+```
 
-Then open the forwarded port 8080 and go to \`/PriceScout/\`. After a Codespace restart, run \`docker start ps-mysql ps-tomcat\` (repeat step 2 first if \`/tmp/ps-app\` was cleared).
+Then open the forwarded port 8080 and go to `/PriceScout/`. After a Codespace restart, run `docker start ps-mysql ps-tomcat` (repeat step 2 first if `/tmp/ps-app` was cleared).
 
 ## Accounts for testing
 
 - The seed users have placeholder password hashes, so **register a new account** to sign in.
 - To make yourself an admin, run this in MySQL, then **sign out and back in**:
-  \`\`\`sql
+  ```sql
   UPDATE users SET role = 'ADMIN' WHERE email = 'you@example.com';
-  \`\`\`
+  ```
 
 ## Security
 
 - Passwords are salted and hashed with PBKDF2-HMAC-SHA256
-- Every query uses \`PreparedStatement\` parameters (no SQL built from user input)
+- Every query uses `PreparedStatement` parameters (no SQL built from user input)
 - User-supplied text is HTML-escaped before it is shown
-- Sign-in and admin access are checked on the server by \`AuthFilter\`, not just hidden in the UI
+- Sign-in and admin access are checked on the server by `AuthFilter`, not just hidden in the UI
 - The session id is rotated at login and after a password change; sessions expire after 30 minutes of inactivity
 
 ## Team 9
