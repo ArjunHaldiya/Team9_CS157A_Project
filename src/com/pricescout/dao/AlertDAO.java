@@ -74,9 +74,10 @@ public class AlertDAO {
         String lowest =
             "SELECT pl.price, s.store_name FROM price_listing pl JOIN stores s ON s.store_id = pl.store_id " +
             "WHERE pl.product_id = ? ORDER BY pl.price, s.store_name";   // cheapest first; Java reads only the first row
-        String upsert =
-            "INSERT INTO price_alert (user_id, product_id, target_price, triggered) VALUES (?, ?, ?, ?) " +
-            "ON DUPLICATE KEY UPDATE target_price = ?, triggered = ?";
+        String findAlert = "SELECT alert_id FROM price_alert WHERE user_id = ? AND product_id = ?";
+        String update    = "UPDATE price_alert SET target_price = ?, triggered = ? WHERE alert_id = ?";
+        String insert    =
+            "INSERT INTO price_alert (user_id, product_id, target_price, triggered) VALUES (?, ?, ?, ?)";
 
         try (Connection conn = DBConnection.getConnection()) {
             try (PreparedStatement stmt = conn.prepareStatement(exists)) {
@@ -97,14 +98,30 @@ public class AlertDAO {
                 }
             }
             boolean triggered = lowestPrice != null && lowestPrice.compareTo(target) <= 0;
-            try (PreparedStatement stmt = conn.prepareStatement(upsert)) {
+            // Does the customer already have an alert on this product?
+            Integer alertId = null;
+            try (PreparedStatement stmt = conn.prepareStatement(findAlert)) {
                 stmt.setInt(1, userId);
                 stmt.setInt(2, productId);
-                stmt.setBigDecimal(3, target);
-                stmt.setBoolean(4, triggered);
-                stmt.setBigDecimal(5, target);
-                stmt.setBoolean(6, triggered);
-                stmt.executeUpdate();
+                try (ResultSet rs = stmt.executeQuery()) {
+                    if (rs.next()) alertId = rs.getInt(1);
+                }
+            }
+            if (alertId != null) {
+                try (PreparedStatement stmt = conn.prepareStatement(update)) {
+                    stmt.setBigDecimal(1, target);
+                    stmt.setBoolean(2, triggered);
+                    stmt.setInt(3, alertId);
+                    stmt.executeUpdate();
+                }
+            } else {
+                try (PreparedStatement stmt = conn.prepareStatement(insert)) {
+                    stmt.setInt(1, userId);
+                    stmt.setInt(2, productId);
+                    stmt.setBigDecimal(3, target);
+                    stmt.setBoolean(4, triggered);
+                    stmt.executeUpdate();
+                }
             }
             return new SetResult(triggered, lowestPrice, lowestStore);
         }

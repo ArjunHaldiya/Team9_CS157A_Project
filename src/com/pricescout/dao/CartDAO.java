@@ -50,9 +50,9 @@ public class CartDAO {
             "JOIN products p ON p.product_id = pl.product_id " +
             "JOIN stores s ON s.store_id = pl.store_id " +
             "WHERE pl.product_id = ? AND s.store_name = ?";
-        String upsert =
-            "INSERT INTO cart_item (cart_id, listing_id, quantity) VALUES (?, ?, ?) AS new " +
-            "ON DUPLICATE KEY UPDATE quantity = LEAST(cart_item.quantity + new.quantity, " + MAX_QUANTITY + ")";
+        String findItem = "SELECT cart_item_id, quantity FROM cart_item WHERE cart_id = ? AND listing_id = ?";
+        String update   = "UPDATE cart_item SET quantity = ? WHERE cart_item_id = ?";
+        String insert   = "INSERT INTO cart_item (cart_id, listing_id, quantity) VALUES (?, ?, ?)";
 
         try (Connection conn = DBConnection.getConnection()) {
             int listingId;
@@ -67,11 +67,32 @@ public class CartDAO {
                 }
             }
             int cartId = getOrCreateCartId(conn, userId);
-            try (PreparedStatement stmt = conn.prepareStatement(upsert)) {
+            // Already in the cart? Add to its quantity (capped in Java). Otherwise insert a new row.
+            Integer itemId = null;
+            int currentQty = 0;
+            try (PreparedStatement stmt = conn.prepareStatement(findItem)) {
                 stmt.setInt(1, cartId);
                 stmt.setInt(2, listingId);
-                stmt.setInt(3, quantity);
-                stmt.executeUpdate();
+                try (ResultSet rs = stmt.executeQuery()) {
+                    if (rs.next()) {
+                        itemId = rs.getInt(1);
+                        currentQty = rs.getInt(2);
+                    }
+                }
+            }
+            if (itemId != null) {
+                try (PreparedStatement stmt = conn.prepareStatement(update)) {
+                    stmt.setInt(1, Math.min(currentQty + quantity, MAX_QUANTITY));
+                    stmt.setInt(2, itemId);
+                    stmt.executeUpdate();
+                }
+            } else {
+                try (PreparedStatement stmt = conn.prepareStatement(insert)) {
+                    stmt.setInt(1, cartId);
+                    stmt.setInt(2, listingId);
+                    stmt.setInt(3, quantity);
+                    stmt.executeUpdate();
+                }
             }
             refreshCart(conn, cartId);
             return label;
