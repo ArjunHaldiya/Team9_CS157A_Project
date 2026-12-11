@@ -1,17 +1,8 @@
--- =====================================================================
--- PriceScout database schema -- CS157A Project Data Model & DB Design
--- Full 11-relation schema; every table has >= 10 real-world rows
--- except stores, which intentionally holds exactly the 3 retailers
--- PriceScout compares (Best Buy, Target, Walmart).
--- Run this whole script in MySQL Workbench (File > Open SQL Script,
--- then the lightning-bolt Execute button) against a local MySQL 8 server.
--- =====================================================================
-
 DROP DATABASE IF EXISTS pricescout;
 CREATE DATABASE pricescout;
 USE pricescout;
 
--- 1. Users
+-- Users
 CREATE TABLE users (
     user_id       INT AUTO_INCREMENT PRIMARY KEY,
     name          VARCHAR(100) NOT NULL,
@@ -22,7 +13,7 @@ CREATE TABLE users (
     created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- 2. Products (shared attributes; ISA superclass)
+--Products (shared attributes; ISA superclass)
 CREATE TABLE products (
     product_id   INT AUTO_INCREMENT PRIMARY KEY,
     name         VARCHAR(200) NOT NULL,
@@ -30,7 +21,7 @@ CREATE TABLE products (
     image_url    VARCHAR(500)
 );
 
--- 3. Electronics (ISA subclass of Products)
+--Electronics (ISA subclass of Products)
 CREATE TABLE electronics (
     product_id      INT PRIMARY KEY,
     brand           VARCHAR(100),
@@ -39,7 +30,7 @@ CREATE TABLE electronics (
     FOREIGN KEY (product_id) REFERENCES products(product_id)
 );
 
--- 4. Household (ISA subclass of Products)
+--Household (ISA subclass of Products)
 CREATE TABLE household (
     product_id INT PRIMARY KEY,
     brand      VARCHAR(100),
@@ -48,7 +39,7 @@ CREATE TABLE household (
     FOREIGN KEY (product_id) REFERENCES products(product_id)
 );
 
--- 5. Books (ISA subclass of Products)
+--Books (ISA subclass of Products)
 CREATE TABLE books (
     product_id INT PRIMARY KEY,
     author     VARCHAR(150),
@@ -57,13 +48,13 @@ CREATE TABLE books (
     FOREIGN KEY (product_id) REFERENCES products(product_id)
 );
 
--- 6. Stores
+--Stores
 CREATE TABLE stores (
     store_id   INT AUTO_INCREMENT PRIMARY KEY,
     store_name VARCHAR(100) NOT NULL UNIQUE
 );
 
--- 7. PriceListing (associative entity for the M:N 'Listed At' relationship)
+--PriceListing
 CREATE TABLE price_listing (
     listing_id   INT AUTO_INCREMENT PRIMARY KEY,
     product_id   INT NOT NULL,
@@ -76,7 +67,7 @@ CREATE TABLE price_listing (
     UNIQUE KEY unique_product_store (product_id, store_id)
 );
 
--- 8. PriceHistory (weak entity; identifying owner = PriceListing)
+--PriceHistory
 CREATE TABLE price_history (
     history_id  INT AUTO_INCREMENT PRIMARY KEY,
     listing_id  INT NOT NULL,
@@ -85,16 +76,16 @@ CREATE TABLE price_history (
     FOREIGN KEY (listing_id) REFERENCES price_listing(listing_id)
 );
 
--- 9. Cart (1:1 with Users)
+-- Cart
 CREATE TABLE cart (
     cart_id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL UNIQUE,
-    cart_size  INT NOT NULL DEFAULT 0,
-    total_cost DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+    cart_size  INT NOT NULL DEFAULT 0,             -- derived: total units in the cart
+    total_cost DECIMAL(10, 2) NOT NULL DEFAULT 0.00, -- derived: SUM(quantity * current price)
     FOREIGN KEY (user_id) REFERENCES users(user_id)
 );
 
--- 10. CartItem (weak entity; identifying owner = Cart)
+--CartItem
 CREATE TABLE cart_item (
     cart_item_id INT AUTO_INCREMENT PRIMARY KEY,
     cart_id      INT NOT NULL,
@@ -105,7 +96,7 @@ CREATE TABLE cart_item (
     UNIQUE KEY unique_cart_listing (cart_id, listing_id)
 );
 
--- 11. PriceAlert (associative entity for the M:N 'Watches' relationship)
+-- PriceAlert
 CREATE TABLE price_alert (
     alert_id     INT AUTO_INCREMENT PRIMARY KEY,
     user_id      INT NOT NULL,
@@ -117,58 +108,7 @@ CREATE TABLE price_alert (
     UNIQUE KEY unique_user_product_alert (user_id, product_id)
 );
 
--- 12. Cart totals (cart_size, total_cost) are derived from cart_item and price_listing.
---     They are stored on cart (per the ERD) and kept correct by triggers, so no code path
---     can leave them stale: any cart_item change, or a listing price change, recomputes them.
---     cart_size  = total units in the cart (SUM of quantity)
---     total_cost = SUM(quantity * current listing price)
-DELIMITER $$
-CREATE PROCEDURE refresh_cart_totals(IN p_cart_id INT)
-BEGIN
-    UPDATE cart c
-    SET c.cart_size  = (SELECT COALESCE(SUM(ci.quantity), 0)
-                        FROM cart_item ci WHERE ci.cart_id = p_cart_id),
-        c.total_cost = (SELECT COALESCE(SUM(ci.quantity * pl.price), 0)
-                        FROM cart_item ci JOIN price_listing pl ON pl.listing_id = ci.listing_id
-                        WHERE ci.cart_id = p_cart_id)
-    WHERE c.cart_id = p_cart_id;
-END$$
 
-CREATE TRIGGER trg_cart_item_after_insert AFTER INSERT ON cart_item
-FOR EACH ROW
-BEGIN
-    CALL refresh_cart_totals(NEW.cart_id);
-END$$
-
-CREATE TRIGGER trg_cart_item_after_update AFTER UPDATE ON cart_item
-FOR EACH ROW
-BEGIN
-    CALL refresh_cart_totals(NEW.cart_id);
-    IF OLD.cart_id <> NEW.cart_id THEN
-        CALL refresh_cart_totals(OLD.cart_id);
-    END IF;
-END$$
-
-CREATE TRIGGER trg_cart_item_after_delete AFTER DELETE ON cart_item
-FOR EACH ROW
-BEGIN
-    CALL refresh_cart_totals(OLD.cart_id);
-END$$
-
-CREATE TRIGGER trg_price_listing_cart_totals AFTER UPDATE ON price_listing
-FOR EACH ROW
-BEGIN
-    IF NEW.price <> OLD.price THEN
-        UPDATE cart c
-        SET c.total_cost = (SELECT COALESCE(SUM(ci.quantity * pl.price), 0)
-                            FROM cart_item ci JOIN price_listing pl ON pl.listing_id = ci.listing_id
-                            WHERE ci.cart_id = c.cart_id)
-        WHERE c.cart_id IN (SELECT ci2.cart_id FROM cart_item ci2 WHERE ci2.listing_id = NEW.listing_id);
-    END IF;
-END$$
-DELIMITER ;
-
--- ============================= Seed data =============================
 
 -- 12 rows
 INSERT INTO users (name, email, password_hash, role, account_status) VALUES
@@ -185,7 +125,7 @@ INSERT INTO users (name, email, password_hash, role, account_status) VALUES
     ('Jordan Avery', 'jordan.avery@pricescout.io', '$2b$12$6ff2935c4ce90cfe320dbef38978d877e5216ec6d66b5cc0fbcef', 'ADMIN', 'CLEAN'),
     ('Taylor Whitfield', 'taylor.whitfield@pricescout.io', '$2b$12$75e847658806a3aca169bc3b0335d7419c67b5f6c0de6ff46a6e9', 'ADMIN', 'CLEAN');
 
--- 36 rows
+
 INSERT INTO products (name, description) VALUES
     ('iPhone 15', '128GB, colors vary by retailer'),
     ('Samsung Galaxy S24', '256GB unlocked smartphone'),
@@ -224,7 +164,7 @@ INSERT INTO products (name, description) VALUES
     ('Yeti Rambler 20oz Tumbler', 'Stainless steel insulated tumbler'),
     ('Kirkland Signature Organic Coffee', '2 lb whole bean, Colombian');
 
--- 10 rows
+
 INSERT INTO electronics (product_id, brand, model_number, warranty_months) VALUES
     (1, 'Apple', 'A3090', 12),
     (2, 'Samsung', 'SM-S921U', 12),
@@ -237,7 +177,7 @@ INSERT INTO electronics (product_id, brand, model_number, warranty_months) VALUE
     (9, 'Canon', 'EOSR50', 12),
     (10, 'Amazon', 'ECHODOT5', 12);
 
--- 10 rows
+
 INSERT INTO household (product_id, brand, material, dimensions) VALUES
     (11, 'Keurig', 'Plastic/Metal', '13.3 x 9.8 x 13 in'),
     (12, 'Dyson', 'Plastic/Metal', '9.8 x 9.8 x 49.2 in'),
@@ -250,7 +190,7 @@ INSERT INTO household (product_id, brand, material, dimensions) VALUES
     (19, 'Honeywell', 'Plastic', '20.2 x 10.4 x 22.4 in'),
     (20, 'Lodge', 'Cast Iron', '12 x 12 x 2 in');
 
--- 10 rows
+
 INSERT INTO books (product_id, author, isbn, publisher) VALUES
     (21, 'James Clear', '978-0735211292', 'Avery'),
     (22, 'David Thomas & Andrew Hunt', '978-0135957059', 'Addison-Wesley'),
@@ -263,13 +203,13 @@ INSERT INTO books (product_id, author, isbn, publisher) VALUES
     (29, 'Eric Ries', '978-0307887894', 'Crown Business'),
     (30, 'George Orwell', '978-0451524935', 'Signet Classics');
 
--- 3 rows
+
 INSERT INTO stores (store_name) VALUES
     ('Best Buy'),
     ('Target'),
     ('Walmart');
 
--- 66 rows
+
 INSERT INTO price_listing (product_id, store_id, price, product_url) VALUES
     (1, 1, 799.00, 'https://best-buy.com/p/iphone-15'),
     (1, 2, 807.00, 'https://target.com/p/iphone-15'),
@@ -338,7 +278,7 @@ INSERT INTO price_listing (product_id, store_id, price, product_url) VALUES
     (35, 3, 35.00, 'https://walmart.com/p/yeti-rambler-20oz-tumbler'),
     (36, 2, 14.49, 'https://target.com/p/kirkland-signature-organic-coffee');
 
--- 30 rows
+
 INSERT INTO price_history (listing_id, price, recorded_at) VALUES
     (1, 918.85, DATE_SUB(NOW(), INTERVAL 60 DAY)),
     (1, 846.94, DATE_SUB(NOW(), INTERVAL 30 DAY)),
@@ -371,7 +311,7 @@ INSERT INTO price_history (listing_id, price, recorded_at) VALUES
     (15, 171.35, DATE_SUB(NOW(), INTERVAL 60 DAY)),
     (15, 157.94, DATE_SUB(NOW(), INTERVAL 30 DAY));
 
--- 10 rows
+
 INSERT INTO cart (user_id) VALUES
     (1),
     (2),
@@ -384,7 +324,7 @@ INSERT INTO cart (user_id) VALUES
     (9),
     (10);
 
--- 18 rows
+
 INSERT INTO cart_item (cart_id, listing_id, quantity) VALUES
     (1, 1, 1),
     (1, 41, 2),
@@ -405,7 +345,14 @@ INSERT INTO cart_item (cart_id, listing_id, quantity) VALUES
     (10, 40, 2),
     (10, 65, 1);
 
--- 12 rows
+UPDATE cart c
+SET c.cart_size  = (SELECT COALESCE(SUM(ci.quantity), 0)
+                    FROM cart_item ci WHERE ci.cart_id = c.cart_id),
+    c.total_cost = (SELECT COALESCE(SUM(ci.quantity * pl.price), 0)
+                    FROM cart_item ci JOIN price_listing pl ON pl.listing_id = ci.listing_id
+                    WHERE ci.cart_id = c.cart_id);
+
+
 INSERT INTO price_alert (user_id, product_id, target_price) VALUES
     (1, 1, 750.00),
     (1, 24, 15.00),
@@ -420,10 +367,7 @@ INSERT INTO price_alert (user_id, product_id, target_price) VALUES
     (10, 30, 8.00),
     (3, 4, 350.00);
 
--- ===================================================================
--- Row-count sanity check: every table should return >= 10, except
--- stores (exactly 3 by design).
--- ===================================================================
+
 SELECT 'users' AS table_name, COUNT(*) AS row_count FROM users
 UNION ALL SELECT 'products', COUNT(*) FROM products
 UNION ALL SELECT 'electronics', COUNT(*) FROM electronics
